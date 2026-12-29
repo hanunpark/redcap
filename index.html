@@ -10,6 +10,9 @@ body{margin:0;font-family:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",s
 button{font:inherit;cursor:pointer}input,select,textarea{font:inherit}
 header{background:var(--red);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
 header h1{font-size:17px;margin:0}header .v{font-size:12px;opacity:.85}header .sp{flex:1}
+.rf{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.rf select{font-size:12px;padding:3px 4px;border-radius:8px;border:1px solid rgba(255,255,255,.5);background:var(--red);color:#fff}header .rf button{background:#fff;color:var(--red);border-color:#fff;font-weight:700;padding:4px 12px;min-width:86px}header .rf button:disabled{opacity:.75;cursor:default}
+#rfm{font-size:12px;padding:3px 9px;border-radius:10px;background:#fff;color:var(--grn);font-weight:600}#rfm.bad{color:var(--yel);background:var(--yelbg)}#rfm:empty{display:none}
+tbody tr.new,tbody tr.new:hover{background:#fff8d6}
 .pill{font-size:12px;background:rgba(255,255,255,.16);padding:3px 9px;border-radius:10px;white-space:nowrap}.pill.old{background:#fff;color:var(--red);font-weight:700}
 header button{background:none;border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:10px;padding:2px 9px;font-size:12px}
 .wrap{padding:12px 16px;max-width:1320px;margin:0 auto}
@@ -68,8 +71,8 @@ tbody tr{cursor:pointer}tbody tr:hover{background:#fafbfc}tbody tr.sel{backgroun
 }
 </style></head>
 <body>
-<header><h1>레드캡 작업완료 조회</h1><span class="v" id="ver">v14 · 2026-12-23</span><span class="sp"></span>
- <span class="pill" id="last" hidden></span><span class="pill" id="who" hidden></span><button id="out" hidden>나가기</button></header>
+<header><h1>레드캡 작업완료 조회</h1><span class="v" id="ver">v15 · 2026-12-29</span><span class="sp"></span>
+ <span class="pill" id="last" hidden></span><span class="rf" id="rf" hidden><select id="rfn" aria-label="새로고침 범위(약속일)" title="약속일이 이 범위인 건을 루티에서 다시 읽습니다"><option value="0">당일</option><option value="1">D+1까지</option><option value="3">D+3까지</option><option value="7">D+7까지</option></select><button id="rfb">새로고침</button><span id="rfm" role="status" aria-live="polite"></span></span><span class="pill" id="who" hidden></span><button id="out" hidden>나가기</button></header>
 
 <div id="login" hidden>
  <h2>레드캡 작업완료 조회</h2><div style="font-size:13px;color:#5b6472">타이어케어에서 받은 비밀번호와 이름을 넣어 주세요. 이름은 메모 작성자로 표시됩니다.</div>
@@ -98,9 +101,9 @@ tbody tr{cursor:pointer}tbody tr:hover{background:#fafbfc}tbody tr.sel{backgroun
 <script>
 (function(){
 'use strict';
-var GAS='https://script.google.com/macros/s/AKfycbzIN3bcfuQx578sb-YSxRMyPY5rp7kxKlNYMbrDHKRPm2sOAOZPg47gdL-BT2CD3Kh-OA/exec', VER='v14';
+var GAS='https://script.google.com/macros/s/AKfycbzIN3bcfuQx578sb-YSxRMyPY5rp7kxKlNYMbrDHKRPm2sOAOZPg47gdL-BT2CD3Kh-OA/exec', VER='v15';
 var REGS=['서울','경기','인천','강원','충청','전라','경상','제주','그 외'];
-var S={tk:'',me:null,rows:[],sort:'done',desc:true,regs:{},cur:null};
+var S={tk:'',me:null,rows:[],sort:'done',desc:true,regs:{},cur:null,nw:{}};
 var $=function(id){return document.getElementById(id)};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
 var LS={get:function(k){try{return localStorage.getItem(k)}catch(e){return null}},set:function(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
@@ -122,7 +125,7 @@ function api(q,retry){
   });
 }
 /* 로그인 */
-function showLogin(err){$('app').hidden=true;$('login').hidden=false;$('who').hidden=$('out').hidden=$('last').hidden=true;$('lerr').textContent=err||'';$('lname').value=LS.get('rc_name')||'';setTimeout(function(){$('lpw').focus()},0)}
+function showLogin(err){$('app').hidden=true;$('login').hidden=false;$('who').hidden=$('out').hidden=$('last').hidden=$('rf').hidden=true;$('lerr').textContent=err||'';$('lname').value=LS.get('rc_name')||'';setTimeout(function(){$('lpw').focus()},0)}
 function logout(msg){S.tk='';LS.set('rc_tk',null);closePane();showLogin(msg)}
 $('lgo').onclick=function(){
   var pw=$('lpw').value,name=$('lname').value.trim();
@@ -150,14 +153,20 @@ function chips(){
 }
 
 function start(){
-  $('login').hidden=true;$('app').hidden=false;$('out').hidden=false;
+  $('login').hidden=true;$('app').hidden=false;$('out').hidden=$('rf').hidden=false;
   if(!$('from').value)setRange(7);
   chips();load();
 }
 function load(){
+  LQ++;S.nw={};rfm('','');var me=LQ;
   $('list').innerHTML='<div class="msg">불러오는 중…</div>';
   api({a:'list',from:$('from').value,to:$('to').value}).then(function(j){
+    if(me!==LQ)return;
     if(!j.ok){$('list').innerHTML='<div class="msg">'+esc(j.err)+'</div>';return}
+    show(j);
+  }).catch(function(e){if(e.message==='LOGIN'||me!==LQ)return;$('list').innerHTML='<div class="msg">서버에 연결하지 못했습니다 <button id="retry" class="btn">다시 시도</button></div>';$('retry').onclick=load});
+}
+function show(j){
     S.rows=j.rows;S.me=j.me;S.last=j.last||'';
     $('who').hidden=false;$('who').textContent='👤 '+j.me.name+(j.me.role==='a'?' (타이어케어)':'');
     $('adm').hidden=j.me.role!=='a';
@@ -167,8 +176,31 @@ function load(){
     $('ord').innerHTML='<option value="">전체</option><option value="-">(주문인 없음)</option>'+j.orderers.map(function(o){return '<option>'+esc(o)+'</option>'}).join('');
     $('ord').value=keep==='-'||j.orderers.indexOf(keep)>=0?keep:'';
     render();
-  }).catch(function(e){if(e.message==='LOGIN')return;$('list').innerHTML='<div class="msg">서버에 연결하지 못했습니다 <button id="retry" class="btn">다시 시도</button></div>';$('retry').onclick=load});
 }
+/* [새로고침](v15): 수집 PC가 루티의 최근 약속일(당일~D+N)만 바로 읽어 새 목록을 돌려줌. 보던 목록·필터는 그대로 */
+var LQ=0,rfT=null;
+function rfm(c,t){$('rfm').className=c;$('rfm').textContent=t}
+function rkey(r){return r.car+'|'+r.done.slice(0,10)}
+$('rfn').value=['0','1','3','7'].indexOf(LS.get('rc_rfn'))>=0?LS.get('rc_rfn'):'3';
+$('rfn').onchange=function(){LS.set('rc_rfn',$('rfn').value)};
+$('rfb').onclick=function(){
+  if(rfT)return;
+  var b=$('rfb'),t0=Date.now(),me=++LQ,from=$('from').value,to=$('to').value;
+  var end=function(c,t){clearInterval(rfT);rfT=null;b.disabled=false;b.textContent='새로고침';if(me===LQ)rfm(c,t)};
+  b.disabled=true;b.textContent='확인 중…';rfm('','');
+  rfT=setInterval(function(){b.textContent='확인 중… '+Math.round((Date.now()-t0)/1000)+'초'},1000);
+  // 서버가 최대 12초 기다렸다 답함. 다시 보내면 두 배로 기다리게 되므로 한 번만
+  api({a:'fresh',n:Number($('rfn').value),from:from,to:to},false).then(function(j){
+    if(!j.ok){end('bad','⚠ '+(j.err||'새로고침하지 못했습니다'));return}
+    if(me!==LQ){end();return}
+    var f=j.f||{},old={},n=0,last=String(j.last||'').slice(5,16);S.nw={};
+    S.rows.forEach(function(r){old[rkey(r)]=1});j.rows.forEach(function(r){if(!old[rkey(r)]){S.nw[rkey(r)]=1;n++}});
+    show(j);
+    var add=n?'새 완료 '+n+'대':'';
+    if(f.st==='ok')end('','✓ '+(add||'새 완료건 없음')+' · '+f.at.slice(11,16)+' 확인');
+    else end('bad','⚠ '+({off:'수집 PC 응답 없음 — 꺼져 있을 수 있습니다',login:'수집 PC가 루티에 다시 로그인하는 중입니다. 1~2분 뒤 다시 눌러 주세요',late:'시간이 오래 걸립니다. 잠시 뒤 다시 눌러 주세요'}[f.st]||'루티를 읽지 못했습니다. 잠시 뒤 다시 눌러 주세요')+(last?' · 마지막 갱신 '+last:'')+(add?' · '+add:''));
+  }).catch(function(e){end('bad',e.message==='LOGIN'?'':'⚠ 서버에 연결하지 못했습니다. 다시 눌러 주세요')});
+};
 function filtered(){
   var o=$('ord').value,q=$('q').value.replace(/\s/g,''),regs=S.regs,anyR=Object.keys(regs).length,w=$('onlyW').checked&&S.me&&S.me.role==='a';
   return S.rows.filter(function(r){
@@ -190,7 +222,7 @@ function render(){
   var h='<table class="L"><thead><tr>'+COLS.map(function(c){return '<th data-s="'+c[0]+'"'+(c[0]==='km'?' style="text-align:right"':'')+'>'+c[1]+(S.sort===c[0]?(S.desc?' ▼':' ▲'):'')+'</th>'}).join('')+'</tr></thead><tbody>';
   R.forEach(function(r){
     var m=r.ml;
-    h+='<tr data-id="'+esc(r.id)+'"'+(S.cur===r.id?' class="sel"':'')+'>'+
+    h+='<tr data-id="'+esc(r.id)+'"'+' class="'+(S.cur===r.id?'sel ':'')+(S.nw[rkey(r)]?'new':'')+'"'+'>'+
       '<td data-k="완료">'+esc(r.done.slice(5,16))+'</td>'+
       '<td data-k="주문인">'+(r.o?esc(r.o):'<span class="none">없음</span>')+'</td>'+
       '<td data-k="차량"><span class="car">'+esc(r.car)+'</span><div class="mdl">'+esc(r.mdl)+(r.wb>1?' · '+r.wb+'본':'')+'</div>'+(r.on?'<div class="mdl">'+esc(r.on)+'</div>':'')+'</td>'+
